@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '62';
+const APP_VERSION = '63';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -289,8 +289,8 @@ function dayHTML(datum, its, label) {
   const t = todayStr();
   const d = parseD(datum);
   const title = label || (fmtD(datum) + ' – ' + NAPNEV[d.getDay()]);
-  if (its.some(i => !isRest(i) && eff(i) === i.datum)) its = its.filter(i => i.sport !== 'Pihenő' || entry(i.id).d);
-  const body = its.length ? its.map(itemHTML).join('') : '<div class="it rest empty"><button class="chk"></button><div class="body"><div class="t">Nincs edzés</div></div></div>';
+  if (its.some(i => !isRest(i))) its = its.filter(i => i.sport !== 'Pihenő' || String(i.id).startsWith('x-'));
+  const body = its.length ? its.map(itemHTML).join('') : '<div class="it rest empty"><button class="chk"></button><div class="body"><div class="t">Pihenő</div></div></div>';
   const gx = gmExtras(datum).map(x => `<div class="gmx">⌚ Terven kívül (Garmin): ${esc(x.s)}</div>`).join('');
   return `<div class="card day ${datum === t ? 'today' : datum < t ? 'past' : ''}" data-date="${datum}"><h3>${esc(title)}</h3>${body}${gx}</div>`;
 }
@@ -319,7 +319,7 @@ function renderMa() {
   const today = sortEff(its.filter(i => eff(i) === t));
   if (today.length) html += dayHTML(t, today, fmtD(t) + ' – ' + NAPNEV[parseD(t).getDay()] + ' · ma');
   else if (t > H0()[0] && t <= H0()[1] && its.some(i => i.het === 0 && !entry(i.id).k)) html += dayHTML(H0()[0], its.filter(i => i.het === 0), fmtD(t) + ' · ma (a 0. hét edzései)');
-  else html += `<div class="card"><h3 style="margin:0;font-size:14px;color:var(--mute)">MA</h3><div class="muted">Ma nincs edzés a tervben.</div></div>`;
+  else html += `<div class="card"><h3 style="margin:0;font-size:14px;color:var(--mute)">MA</h3><div class="muted">Ma pihenőnap.</div></div>`;
   html += addHTML(t);
   $('#main').innerHTML = html;
 }
