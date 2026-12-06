@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '63';
+const APP_VERSION = '64';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -290,7 +290,7 @@ function dayHTML(datum, its, label) {
   const d = parseD(datum);
   const title = label || (fmtD(datum) + ' – ' + NAPNEV[d.getDay()]);
   if (its.some(i => !isRest(i))) its = its.filter(i => i.sport !== 'Pihenő' || String(i.id).startsWith('x-'));
-  const body = its.length ? its.map(itemHTML).join('') : '<div class="it rest empty"><button class="chk"></button><div class="body"><div class="t">Pihenő</div></div></div>';
+  const body = its.length ? its.map(itemHTML).join('') : '<div class="it rest"><button class="chk"></button><div class="body"><div class="t">Pihenő</div></div></div>';
   const gx = gmExtras(datum).map(x => `<div class="gmx">⌚ Terven kívül (Garmin): ${esc(x.s)}</div>`).join('');
   return `<div class="card day ${datum === t ? 'today' : datum < t ? 'past' : ''}" data-date="${datum}"><h3>${esc(title)}</h3>${body}${gx}</div>`;
 }
