@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '61';
+const APP_VERSION = '62';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -378,7 +378,8 @@ let scrollToday = true;
 let wsw = null;
 document.addEventListener('touchstart', e => {
   if (view !== 'het' || hetMode === 'honap' || e.touches.length > 1) return;
-  if (!e.target.closest('header,.wkswipe') || e.target.closest('#synchd,#undo')) return;
+  const tg = e.target;
+  if (!tg.closest('header,#main') || tg.closest('#synchd,#undo,.it,input,textarea,select,.swact')) return;
   const t = e.touches[0]; wsw = { x0: t.clientX, y0: t.clientY, dx: 0, on: false };
 }, { passive: true });
 document.addEventListener('touchmove', e => {
