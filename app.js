@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '64';
+const APP_VERSION = '65';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -207,7 +207,7 @@ const hrs = m => (Math.round(m / 6) / 10).toString().replace('.', ',');
 function weekHours(h) {
   const its = itemsOfWeek(h); const [s, e] = weekRange(h);
   let plan_ = 0, done = 0;
-  its.forEach(i => { if (!i.extra) plan_ += planMins(i); done += doneMins(i); });
+  its.forEach(i => { plan_ += planMins(i); done += doneMins(i); });
   (garmin.extra || []).forEach(x => { if (x.datum >= s && x.datum <= e && x.perc) done += +x.perc; });
   return { plan: plan_, done };
 }
@@ -356,12 +356,12 @@ function renderHet() {
   if (weekIdx == null) weekIdx = currentWeekIdx();
   const wk = w[weekIdx];
   const st = weekStats(wk.het);
-  const parts = wk.cim.split(' · ');
+  const wh = weekHours(wk.het), parts = wk.cim.split(' · ').map(p => /^kb\. [\d,–-]+ óra$/.test(p) ? `kb. ${hrs(wh.plan)} óra` : p);
   let html = modeHTML() + `<div class="wkswipe"><div class="wkhead"><button data-wk="-1" ${weekIdx === 0 ? 'disabled' : ''}>‹</button>
     <div class="ttl">${esc(parts[0])}<small>${esc(parts.slice(1).join(' · '))}</small></div>
     <button data-wk="1" ${weekIdx === w.length - 1 ? 'disabled' : ''}>›</button></div>`;
   html += `<div class="bar"><i style="width:${st.total ? 100 * st.done / st.total : 0}%"></i></div>
-    <div class="muted" style="margin:0 4px 10px">${st.done} / ${st.total} edzés kész · ${hrs(weekHours(wk.het).done)} / kb. ${hrs(weekHours(wk.het).plan)} óra</div>`;
+    <div class="muted" style="margin:0 4px 10px">${st.done} / ${st.total} edzés kész · ${hrs(wh.done)} / kb. ${hrs(wh.plan)} óra</div>`;
   if (wk.megj) html += `<div class="wmegj">${esc(wk.megj)}</div>`;
   html += '</div>';
   const gw = garmin.hetek && garmin.hetek[wk.het];
