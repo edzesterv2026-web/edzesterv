@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '65';
+const APP_VERSION = '66';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -356,12 +356,12 @@ function renderHet() {
   if (weekIdx == null) weekIdx = currentWeekIdx();
   const wk = w[weekIdx];
   const st = weekStats(wk.het);
-  const wh = weekHours(wk.het), parts = wk.cim.split(' · ').map(p => /^kb\. [\d,–-]+ óra$/.test(p) ? `kb. ${hrs(wh.plan)} óra` : p);
+  const wh = weekHours(wk.het), cp = wk.cim.split(' · '), parts = [cp[0], `${hrs(wh.done)} / ${hrs(wh.plan)} óra`, ...cp.slice(1).filter(p => !/^kb\. [\d,–-]+ óra$/.test(p))];
   let html = modeHTML() + `<div class="wkswipe"><div class="wkhead"><button data-wk="-1" ${weekIdx === 0 ? 'disabled' : ''}>‹</button>
     <div class="ttl">${esc(parts[0])}<small>${esc(parts.slice(1).join(' · '))}</small></div>
     <button data-wk="1" ${weekIdx === w.length - 1 ? 'disabled' : ''}>›</button></div>`;
   html += `<div class="bar"><i style="width:${st.total ? 100 * st.done / st.total : 0}%"></i></div>
-    <div class="muted" style="margin:0 4px 10px">${st.done} / ${st.total} edzés kész · ${hrs(wh.done)} / kb. ${hrs(wh.plan)} óra</div>`;
+    <div class="muted" style="margin:0 4px 10px">${st.done} / ${st.total} edzés kész</div>`;
   if (wk.megj) html += `<div class="wmegj">${esc(wk.megj)}</div>`;
   html += '</div>';
   const gw = garmin.hetek && garmin.hetek[wk.het];
