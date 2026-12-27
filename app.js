@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '67';
+const APP_VERSION = '68';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -179,14 +179,16 @@ function brickHTML(g, ms) {
 }
 function moveBrick(g, from, to) {
   if (from === to) return;
+  rec(`Brick áthelyezve: ${fmtD(to)}`, allItems().filter(i => bgOf(i) === g && eff(i) === from).map(m => m.id));
   allItems().filter(i => bgOf(i) === g && eff(i) === from).forEach(m => change(m.id, { d: to !== m.datum ? to : null }));
   render();
 }
 function joinBrick(id, tgt) {
   const day = tgt.closest('.day[data-date]').dataset.date;
   const it = allItems().find(x => x.id === id); if (!it) return;
-  let g = tgt.dataset.brick;
-  if (!g) { const t = allItems().find(x => x.id === tgt.dataset.id); if (!t || t.id === id || isRest(t) || isRest(it)) return moveTo(id, day); g = bgOf(t) || ('g' + Date.now().toString(36)); if (!bgOf(t)) change(t.id, { bg: g }); }
+  let g = tgt.dataset.brick, pre = snap([id]);
+  if (!g) { const t = allItems().find(x => x.id === tgt.dataset.id); if (!t || t.id === id || isRest(t) || isRest(it)) return moveTo(id, day); g = bgOf(t) || ('g' + Date.now().toString(36)); pre = snap([t.id, id]); if (!bgOf(t)) change(t.id, { bg: g }); }
+  rec('Brick lett belőle', [], pre);
   change(id, { bg: g, d: day !== it.datum ? day : null });
   openId = null; render();
 }
@@ -787,6 +789,7 @@ $('#main').addEventListener('click', e => {
   if (bchk) {
     const g = bchk.dataset.bchk, card = bchk.closest('.day[data-date]'), day = card && card.dataset.date;
     const ms = allItems().filter(i => bgOf(i) === g && eff(i) === day), all = ms.every(m => entry(m.id).k);
+    rec(all ? 'Pipa levéve: brick' : 'Kész: brick', ms.map(m => m.id));
     ms.forEach(m => change(m.id, all ? { k: false } : { k: true, t: new Date().toISOString() }));
     if (!all) openId = 'B:' + g;
     render(); return;
@@ -794,7 +797,9 @@ $('#main').addEventListener('click', e => {
   const bs = e.target.closest('[data-bsplit]');
   if (bs) {
     const g = bs.dataset.bsplit, card = bs.closest('.day[data-date]'), day = card && card.dataset.date;
-    allItems().filter(i => bgOf(i) === g && eff(i) === day).forEach(m => change(m.id, { bg: '' }));
+    const ms = allItems().filter(i => bgOf(i) === g && eff(i) === day);
+    rec('Brick szétbontva', ms.map(m => m.id));
+    ms.forEach(m => change(m.id, { bg: '' }));
     openId = null; render(); return;
   }
   const bt = e.target.closest('[data-btog]');
@@ -802,6 +807,7 @@ $('#main').addEventListener('click', e => {
   const chk = e.target.closest('[data-chk]');
   if (chk) {
     const id = chk.dataset.chk, cur = entry(id);
+    rec((cur.k ? 'Pipa levéve: ' : 'Kész: ') + nmOf(id), [id]);
     change(id, cur.k ? { k: false } : { k: true, t: new Date().toISOString() });
     if (!cur.k) openId = id;
     render(); return;
@@ -843,6 +849,7 @@ $('#main').addEventListener('click', e => {
   if (e.target.id === 'ad-save') {
     const n = $('#ad-n').value.trim() || ($('#ad-s').value === 'Pihenő' ? 'Pihenő' : ''); if (!n) { $('#ad-n').focus(); return; }
     const id = 'x-' + Date.now(), k = $('#ad-k').checked, p = Math.round(+$('#ad-p').value) || null;
+    rec('Hozzáadva: ' + n, [], { [id]: { del: true } });
     change(id, { datum: $('#ad-d').value, sport: $('#ad-s').value, edzes: n, perc: p, k, t: k ? new Date().toISOString() : undefined });
     addOpen = false; render(); return;
   }
@@ -852,18 +859,18 @@ $('#main').addEventListener('click', e => {
   const kb = e.target.closest('[data-knee]');
   if (kb) { const id = kb.closest('.it').dataset.id, v = Number(kb.dataset.knee); change(id, { tf: kneeOf(entry(id)) === v ? 0 : v, tr: null }); render(); return; }
   const rr = e.target.closest('[data-renreset]');
-  if (rr) { change(rr.dataset.renreset, { n: null }); render(); return; }
+  if (rr) { rec('Eredeti név visszaállítva', [rr.dataset.renreset]); change(rr.dataset.renreset, { n: null }); render(); return; }
   if (e.target.closest('input')) return;
   const rs = e.target.closest('[data-reset]');
-  if (rs) { change(rs.dataset.reset, { d: null }); render(); return; }
+  if (rs) { rec('Visszatéve az eredeti napra', [rs.dataset.reset]); change(rs.dataset.reset, { d: null }); render(); return; }
   if (e.target.closest('select')) return;
   const f = e.target.closest('[data-feel]');
   if (f) { const id = f.closest('.it').dataset.id, v = Number(f.dataset.feel), cur = diffOf(id); change(id, { ny: Math.ceil(cur) === v ? 0 : v, e: null }); render(); return; }
   const hs = e.target.closest('[data-hsave]');
-  if (hs) { const id = hs.dataset.hsave, it = allItems().find(x => x.id === id), v = $(`[data-hedit="${id}"]`).value.trim(); change(id, { h: it && !it.extra && v === (it.hogyan || '') ? null : v }); editId = null; openId = id; render(); return; }
+  if (hs) { const id = hs.dataset.hsave, it = allItems().find(x => x.id === id), v = $(`[data-hedit="${id}"]`).value.trim(); rec('Leírás módosítva', [id]); change(id, { h: it && !it.extra && v === (it.hogyan || '') ? null : v }); editId = null; openId = id; render(); return; }
   if (e.target.closest('[data-hcancel]')) { editId = null; render(); return; }
   const hr = e.target.closest('[data-hreset]');
-  if (hr) { change(hr.dataset.hreset, { h: null }); editId = null; render(); return; }
+  if (hr) { rec('Eredeti leírás visszaállítva', [hr.dataset.hreset]); change(hr.dataset.hreset, { h: null }); editId = null; render(); return; }
   if (e.target.closest('textarea')) return;
   const tog = e.target.closest('[data-tog]');
   if (tog) { openId = openId === tog.dataset.tog ? null : tog.dataset.tog; render(); return; }
@@ -880,17 +887,43 @@ $('#main').addEventListener('change', e => {
 function moveTo(id, date) {
   const it = allItems().find(x => x.id === id);
   if (!it || date === eff(it)) return;
-  undoStack.push({ id, d: entry(id).d || null });
-  if (undoStack.length > 20) undoStack.shift();
-  ls.set('undo', undoStack);
+  rec(`Áthelyezve: ${fmtD(date)}`, [id]);
   change(id, { d: date === it.datum ? null : date });
   render();
 }
-/* ---------- visszavonás (legutóbbi 20 áthelyezés) ---------- */
+/* ---------- visszavonás (legutóbbi 20 változtatás) + értesítő sáv ---------- */
 let undoStack = ls.get('undo', []);
+const UF = ['k', 't', 'd', 'del', 'bg', 'h', 'n'];
+const nmOf = id => { const i = allItems().find(x => x.id === id) || plan.edzesek.find(x => x.id === id); if (!i) return 'Edzés'; const n = dispName(i); return n.length > 34 ? n.slice(0, 33) + '…' : n; };
+function snap(ids) { const o = {}; ids.forEach(id => { const e = entry(id); o[id] = {}; UF.forEach(f => o[id][f] = e[f] === undefined ? null : e[f]); }); return o; }
+function rec(label, ids, prev) {
+  undoStack.push({ label, s: prev || snap(ids) });
+  if (undoStack.length > 20) undoStack.shift();
+  ls.set('undo', undoStack);
+  toast(label);
+}
+let toastTimer = null;
+function toast(label, noUndo) {
+  let t = $('#toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); t.addEventListener('click', e => { if (e.target.closest('#toastundo')) { hideToast(true); undoMove(); } }); }
+  t.innerHTML = `<span>${esc(label)}</span>${noUndo ? '' : '<button id="toastundo">Visszavonás</button>'}`;
+  t.classList.remove('fade'); t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => hideToast(), 3000);
+}
+function hideToast(now) { const t = $('#toast'); if (!t) return; clearTimeout(toastTimer); if (now) { t.classList.remove('on', 'fade'); return; } t.classList.add('fade'); toastTimer = setTimeout(() => t.classList.remove('on', 'fade'), 600); }
 function undoMove() {
   const u = undoStack.pop(); ls.set('undo', undoStack);
   if (!u) return render();
+  if (u.s) {
+    const ids = Object.keys(u.s);
+    ids.forEach(id => change(id, u.s[id]));
+    const to = ids.map(id => allItems().find(x => x.id === id)).filter(Boolean)[0];
+    if (to && view === 'het') { const d = eff(to), w = weeks(), k = w.findIndex(x => { const [a, b] = weekRange(x.het); return d >= a && d <= b; }); if (k >= 0) weekIdx = k; }
+    render(); toast('Visszavonva: ' + u.label.charAt(0).toLowerCase() + u.label.slice(1), true);
+    const el = to && document.querySelector(`.it[data-id="${CSS.escape(to.id)}"]`);
+    if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
+    return;
+  }
   if (u.del) change(u.id, { del: null });
   const it = allItems().find(x => x.id === u.id);
   if (!it) return undoMove();
@@ -902,9 +935,7 @@ function undoMove() {
   if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
 }
 function deleteItem(id) {
-  undoStack.push({ id, del: true });
-  if (undoStack.length > 20) undoStack.shift();
-  ls.set('undo', undoStack);
+  rec('Törölve: ' + nmOf(id), [id]);
   change(id, { del: true });
   if (openId === id) openId = null;
   render();
