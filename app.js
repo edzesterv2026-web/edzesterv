@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '66';
+const APP_VERSION = '67';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -154,6 +154,42 @@ function extras() {
   keys.forEach(k => { const e = entry(k); if (!e.del && e.datum) { out.push({ id: k, datum: e.datum, sport: e.sport || 'Egyéb', edzes: e.edzes || 'Edzés', hogyan: e.hogyan || '', perc: e.perc, extra: true }); ORD[k] = 1e6 + Number(k.slice(2)) / 1e6; } });
   return out;
 }
+/* ---------- brick csoportok ---------- */
+function bgOf(i) { const e = entry(i.id); return e.bg != null ? e.bg : (i.bg || ''); }
+const BRK_ORD = { Úszás: 0, Bringa: 1, Futás: 2 };
+function brickGroups(its) { // azonos napon, azonos csoportkulcsú, legalább 2 nem-pihenő edzés
+  const m = new Map();
+  its.forEach(i => { const g = bgOf(i); if (!g || isRest(i)) return; const k = eff(i) + '|' + g; if (!m.has(k)) m.set(k, []); m.get(k).push(i); });
+  for (const [k, v] of m) if (v.length < 2) m.delete(k); else v.sort((a, b) => (BRK_ORD[a.sport] ?? 5) - (BRK_ORD[b.sport] ?? 5));
+  return m;
+}
+function itemsHTML(its) {
+  const gr = brickGroups(its), seen = new Set();
+  return its.map(i => { const g = bgOf(i), k = eff(i) + '|' + g; if (g && gr.has(k)) { if (seen.has(k)) return ''; seen.add(k); return brickHTML(g, gr.get(k)); } return itemHTML(i); }).join('');
+}
+function brickHTML(g, ms) {
+  const all = ms.every(m => entry(m.id).k), key = 'B:' + g, open = openId === key || ms.some(m => openId === m.id);
+  const gms = ms.map(m => gmOf(m.id)).filter(Boolean);
+  return `<div class="it brickc ${all ? 'done' : ''} ${open ? 'open' : ''}" data-brick="${esc(g)}">
+    <button class="chk" data-bchk="${esc(g)}" aria-label="kész">${all ? '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 7.4l2.9 2.9 6-6.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>
+    <div class="body"><div data-btog="${esc(g)}"><div class="tag" style="--c:var(--Brick)">${esc(LABEL('Brick'))}</div><div class="t">${ms.map((m, k) => { const n = dispName(m); if (entry(m.id).n || isRest(m) || !['Bringa', 'Futás', 'Úszás'].includes(m.sport) || /^(Bringa|Futás|Úszás|Első|Versenyszim)/i.test(n)) return esc(n); const sp = k ? m.sport.toLowerCase() : m.sport; return esc(sp + ' ' + n.charAt(0).toLowerCase() + n.slice(1)); }).join(' + ')}</div>
+      ${!open ? gms.map(x => `<div class="gm">⌚ ${esc(x.s)}</div>`).join('') : ''}</div>
+      ${open ? `<div class="bmem">${ms.map(itemHTML).join('')}<button class="btn ghost bsplit" data-bsplit="${esc(g)}">Brick szétbontása</button></div>` : ''}
+    </div></div>`;
+}
+function moveBrick(g, from, to) {
+  if (from === to) return;
+  allItems().filter(i => bgOf(i) === g && eff(i) === from).forEach(m => change(m.id, { d: to !== m.datum ? to : null }));
+  render();
+}
+function joinBrick(id, tgt) {
+  const day = tgt.closest('.day[data-date]').dataset.date;
+  const it = allItems().find(x => x.id === id); if (!it) return;
+  let g = tgt.dataset.brick;
+  if (!g) { const t = allItems().find(x => x.id === tgt.dataset.id); if (!t || t.id === id || isRest(t) || isRest(it)) return moveTo(id, day); g = bgOf(t) || ('g' + Date.now().toString(36)); if (!bgOf(t)) change(t.id, { bg: g }); }
+  change(id, { bg: g, d: day !== it.datum ? day : null });
+  openId = null; render();
+}
 function allItems() { return plan.edzesek.filter(x => !entry(x.id).del).concat(extras()); }
 function itemsOfWeek(h) { const [s, e] = weekRange(h); return sortEff(allItems().filter(i => { const d = eff(i); return d >= s && d <= e; })); }
 function currentWeekIdx() {
@@ -197,7 +233,7 @@ function planMins(i) {
   let v = parseMins(i.edzes, true);
   if (v == null && /×/.test(i.edzes)) v = parseMins(i.hogyan, false);
   if (v == null && /FTP-teszt/.test(i.edzes)) v = 60;
-  if (/Versenyszimul/.test(i.edzes)) v = 225;
+  if (/Versenyszimul/.test(i.edzes)) v = i.sport === 'Brick' ? 225 : 180;
   return v == null ? (FALLBACK[i.sport] || 30) : v;
 }
 function gmOf(id) { const g = garmin.edzesek && garmin.edzesek[id]; if (!g) return null; return typeof g === 'string' ? { s: g } : g; }
@@ -212,9 +248,10 @@ function weekHours(h) {
   return { plan: plan_, done };
 }
 function weekStats(h) {
-  const its = itemsOfWeek(h).filter(i => !isRest(i));
-  const done = its.filter(i => entry(i.id).k).length;
-  return { done, total: its.length };
+  const its = itemsOfWeek(h).filter(i => !isRest(i)), gr = brickGroups(its), seen = new Set();
+  let done = 0, total = 0;
+  its.forEach(i => { const k = eff(i) + '|' + bgOf(i); if (gr.has(k)) { if (seen.has(k)) return; seen.add(k); total++; if (gr.get(k).every(m => entry(m.id).k)) done++; return; } total++; if (entry(i.id).k) done++; });
+  return { done, total };
 }
 
 /* ---------- rendering ---------- */
@@ -290,7 +327,7 @@ function dayHTML(datum, its, label) {
   const d = parseD(datum);
   const title = label || (fmtD(datum) + ' – ' + NAPNEV[d.getDay()]);
   if (its.some(i => !isRest(i))) its = its.filter(i => i.sport !== 'Pihenő' || String(i.id).startsWith('x-'));
-  const body = its.length ? its.map(itemHTML).join('') : '<div class="it rest"><button class="chk"></button><div class="body"><div class="t">Pihenő</div></div></div>';
+  const body = its.length ? itemsHTML(its) : '<div class="it rest"><button class="chk"></button><div class="body"><div class="t">Pihenő</div></div></div>';
   const gx = gmExtras(datum).map(x => `<div class="gmx">⌚ Terven kívül (Garmin): ${esc(x.s)}</div>`).join('');
   return `<div class="card day ${datum === t ? 'today' : datum < t ? 'past' : ''}" data-date="${datum}"><h3>${esc(title)}</h3>${body}${gx}</div>`;
 }
@@ -746,6 +783,22 @@ $('#nav').addEventListener('click', e => {
 });
 $('#main').addEventListener('click', e => {
   if (Date.now() < noClickUntil) return;
+  const bchk = e.target.closest('[data-bchk]');
+  if (bchk) {
+    const g = bchk.dataset.bchk, card = bchk.closest('.day[data-date]'), day = card && card.dataset.date;
+    const ms = allItems().filter(i => bgOf(i) === g && eff(i) === day), all = ms.every(m => entry(m.id).k);
+    ms.forEach(m => change(m.id, all ? { k: false } : { k: true, t: new Date().toISOString() }));
+    if (!all) openId = 'B:' + g;
+    render(); return;
+  }
+  const bs = e.target.closest('[data-bsplit]');
+  if (bs) {
+    const g = bs.dataset.bsplit, card = bs.closest('.day[data-date]'), day = card && card.dataset.date;
+    allItems().filter(i => bgOf(i) === g && eff(i) === day).forEach(m => change(m.id, { bg: '' }));
+    openId = null; render(); return;
+  }
+  const bt = e.target.closest('[data-btog]');
+  if (bt) { const k = 'B:' + bt.dataset.btog; openId = openId === k ? null : k; render(); return; }
   const chk = e.target.closest('[data-chk]');
   if (chk) {
     const id = chk.dataset.chk, cur = entry(id);
@@ -868,10 +921,10 @@ const mainEl = $('#main');
 mainEl.addEventListener('touchstart', e => {
   if (e.touches.length > 1 || RO()) return;
   if (swOpen && !e.target.closest('.swact')) closeSwipe();
-  const it = e.target.closest('.it[data-id]');
+  const it = e.target.closest('.it[data-id], .brickc');
   if (!it || it.classList.contains('empty') || e.target.closest('.chk,textarea,select,button,input,.extra')) return;
   const t = e.touches[0];
-  drag = { it, id: it.dataset.id, x: t.clientX, y: t.clientY, x0: t.clientX, y0: t.clientY, on: false };
+  drag = { it, id: it.dataset.id || ('B:' + it.dataset.brick), x: t.clientX, y: t.clientY, x0: t.clientX, y0: t.clientY, on: false };
   if (view === 'het') drag.timer = setTimeout(() => startDrag(), 450);
 }, { passive: true });
 mainEl.addEventListener('touchmove', e => {
@@ -880,7 +933,7 @@ mainEl.addEventListener('touchmove', e => {
   if (drag.sw) { e.preventDefault(); drag.it.classList.add('swnow'); setSwipe(drag.it, Math.min(SW_W + 30, Math.max(0, drag.x0 - t.clientX))); return; }
   if (!drag.on) {
     const dx = t.clientX - drag.x0, dy = t.clientY - drag.y0;
-    if (dx < -10 && Math.abs(dx) > Math.abs(dy) * 1.3) { clearTimeout(drag.timer); drag.sw = true; e.preventDefault(); drag.it.classList.add('swnow'); setSwipe(drag.it, -dx); return; }
+    if (dx < -10 && Math.abs(dx) > Math.abs(dy) * 1.3 && !drag.id.startsWith('B:')) { clearTimeout(drag.timer); drag.sw = true; e.preventDefault(); drag.it.classList.add('swnow'); setSwipe(drag.it, -dx); return; }
     if (Math.hypot(dx, dy) > 8) { clearTimeout(drag.timer); drag = null; }
     return;
   }
@@ -899,10 +952,12 @@ function endTouch() {
     drag = null; return;
   }
   if (drag.on) {
-    const target = dayAt(drag.x, drag.y);
+    const target = dayAt(drag.x, drag.y), onIt = itemAt(drag.x, drag.y);
     cleanupDrag();
     noClickUntil = Date.now() + 400;
-    if (target) moveTo(drag.id, target.dataset.date);
+    if (drag.id.startsWith('B:')) { if (target) moveBrick(drag.id.slice(2), drag.it.closest('.day[data-date]').dataset.date, target.dataset.date); }
+    else if (onIt) joinBrick(drag.id, onIt);
+    else if (target) moveTo(drag.id, target.dataset.date);
   }
   drag = null;
 }
@@ -945,6 +1000,11 @@ function startDrag() {
   if (navigator.vibrate) navigator.vibrate(15);
   moveGhost();
 }
+function itemAt(x, y) {
+  const el = document.elementFromPoint(x, y), t = el && el.closest('.brickc, .it[data-id]');
+  if (!t || !drag || t === drag.it || t.contains(drag.it) || t.classList.contains('rest') || drag.it.classList.contains('rest')) return null;
+  const b = t.closest('.brickc'); return b && b !== t ? b : t;
+}
 function dayAt(x, y) {
   const el = document.elementFromPoint(x, y);
   return el ? el.closest('.day[data-date]') : null;
@@ -954,6 +1014,9 @@ function moveGhost() {
   const d = dayAt(drag.x, drag.y);
   document.querySelectorAll('.day.drop').forEach(x => { if (x !== d) x.classList.remove('drop'); });
   if (d) d.classList.add('drop');
+  const ti = itemAt(drag.x, drag.y);
+  document.querySelectorAll('.bdrop').forEach(x => { if (x !== ti) x.classList.remove('bdrop'); });
+  if (ti) ti.classList.add('bdrop');
   clearInterval(drag.scroll);
   const edge = drag.y < 120 ? -10 : drag.y > window.innerHeight - 130 ? 10 : 0;
   if (edge) drag.scroll = setInterval(() => { window.scrollBy(0, edge); if (drag) { const d2 = dayAt(drag.x, drag.y); document.querySelectorAll('.day.drop').forEach(x => x.classList.remove('drop')); if (d2) d2.classList.add('drop'); } }, 16);
@@ -964,6 +1027,7 @@ function cleanupDrag() {
   drag.it.classList.remove('dragging');
   document.body.classList.remove('dragmode');
   document.querySelectorAll('.day.drop').forEach(x => x.classList.remove('drop'));
+  document.querySelectorAll('.bdrop').forEach(x => x.classList.remove('bdrop'));
 }
 
 $('#main').addEventListener('input', e => {
