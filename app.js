@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '68';
+const APP_VERSION = '69';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -850,7 +850,7 @@ $('#main').addEventListener('click', e => {
     const n = $('#ad-n').value.trim() || ($('#ad-s').value === 'Pihenő' ? 'Pihenő' : ''); if (!n) { $('#ad-n').focus(); return; }
     const id = 'x-' + Date.now(), k = $('#ad-k').checked, p = Math.round(+$('#ad-p').value) || null;
     rec('Hozzáadva: ' + n, [], { [id]: { del: true } });
-    change(id, { datum: $('#ad-d').value, sport: $('#ad-s').value, edzes: n, perc: p, k, t: k ? new Date().toISOString() : undefined });
+    change(id, { datum: $('#ad-d').value, sport: $('#ad-s').value, edzes: n, perc: p, ...(k ? { k: true, t: new Date().toISOString() } : {}) });
     addOpen = false; render(); return;
   }
   if (e.target.closest('.addform')) return;
