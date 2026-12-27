@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '69';
+const APP_VERSION = '70';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -416,10 +416,11 @@ let scrollToday = true;
 /* ---------- heti lapozás húzással (fejléc + hétsáv) ---------- */
 let wsw = null;
 document.addEventListener('touchstart', e => {
-  if (view !== 'het' || hetMode === 'honap' || e.touches.length > 1) return;
-  const tg = e.target;
-  if (!tg.closest('header,#main') || tg.closest('#synchd,#undo,.it,input,textarea,select,.swact')) return;
-  const t = e.touches[0]; wsw = { x0: t.clientX, y0: t.clientY, dx: 0, on: false };
+  if (view !== 'het' || e.touches.length > 1) return;
+  const tg = e.target, mo = hetMode === 'honap';
+  if (mo ? !tg.closest('header,.vmode,.wkhead,.mgrid') : !tg.closest('header,#main')) return;
+  if (tg.closest('#synchd,#undo,.it,input,textarea,select,.swact')) return;
+  const t = e.touches[0]; wsw = { x0: t.clientX, y0: t.clientY, dx: 0, on: false, mo };
 }, { passive: true });
 document.addEventListener('touchmove', e => {
   if (!wsw) return;
@@ -427,16 +428,32 @@ document.addEventListener('touchmove', e => {
   if (!wsw.on) {
     if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { wsw = null; return; }
     if (Math.abs(dx) < 10) return;
-    wsw.on = true; $('#main').style.transition = 'none';
+    wsw.on = true; wsw.el = wsw.mo ? $('.mgrid') : $('#main'); if (!wsw.el) { wsw = null; return; } wsw.el.style.transition = 'none';
   }
   e.preventDefault();
-  const n = weeks().length, edge = (dx > 0 && weekIdx === 0) || (dx < 0 && weekIdx === n - 1);
+  const n = weeks().length, edge = !wsw.mo && ((dx > 0 && weekIdx === 0) || (dx < 0 && weekIdx === n - 1));
   wsw.dx = edge ? dx / 4 : dx;
-  $('#main').style.transform = `translateX(${wsw.dx}px)`;
+  wsw.el.style.transform = `translateX(${wsw.dx}px)`;
+  if (wsw.mo) wsw.el.style.opacity = String(Math.max(0.3, 1 - Math.abs(wsw.dx) / window.innerWidth));
 }, { passive: false });
 function wswEnd() {
   if (!wsw) return;
   const s = wsw; wsw = null; if (!s.on) return;
+  if (s.mo) {
+    const g = s.el, dir = s.dx < -50 ? 1 : s.dx > 50 ? -1 : 0, W = window.innerWidth;
+    noClickUntil = Date.now() + 350;
+    g.style.transition = 'transform .16s ease-out, opacity .16s';
+    if (!dir) { g.style.transform = ''; g.style.opacity = ''; return; }
+    g.style.transform = `translateX(${-dir * W}px)`; g.style.opacity = '0';
+    setTimeout(() => {
+      const [y, mm] = mSel.split('-').map(Number), d = new Date(y, mm - 1 + dir, 1);
+      mSel = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); render();
+      const n = $('.mgrid'); if (!n) return;
+      n.style.transition = 'none'; n.style.transform = `translateX(${dir * W * 0.6}px)`; n.style.opacity = '0';
+      requestAnimationFrame(() => requestAnimationFrame(() => { n.style.transition = 'transform .2s ease-out, opacity .2s'; n.style.transform = ''; n.style.opacity = ''; }));
+    }, 160);
+    return;
+  }
   const m = $('#main'), W = window.innerWidth, n = weeks().length;
   const dir = s.dx < -60 && weekIdx < n - 1 ? 1 : s.dx > 60 && weekIdx > 0 ? -1 : 0;
   noClickUntil = Date.now() + 350;
