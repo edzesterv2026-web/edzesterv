@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '70';
+const APP_VERSION = '71';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -157,10 +157,13 @@ function extras() {
 /* ---------- brick csoportok ---------- */
 function bgOf(i) { const e = entry(i.id); return e.bg != null ? e.bg : (i.bg || ''); }
 const BRK_ORD = { Úszás: 0, Bringa: 1, Futás: 2 };
+// brick csak bicikli + futás, vagy úszás + bicikli + futás lehet
+function brickOK(ms) { const s = ms.map(m => m.sport).sort().join('+'); return s === 'Bringa+Futás' || s === 'Bringa+Futás+Úszás'; }
+const BRK_MSG = 'Brick csak bicikli + futás, vagy úszás + bicikli + futás lehet';
 function brickGroups(its) { // azonos napon, azonos csoportkulcsú, legalább 2 nem-pihenő edzés
   const m = new Map();
   its.forEach(i => { const g = bgOf(i); if (!g || isRest(i)) return; const k = eff(i) + '|' + g; if (!m.has(k)) m.set(k, []); m.get(k).push(i); });
-  for (const [k, v] of m) if (v.length < 2) m.delete(k); else v.sort((a, b) => (BRK_ORD[a.sport] ?? 5) - (BRK_ORD[b.sport] ?? 5));
+  for (const [k, v] of m) if (!brickOK(v)) m.delete(k); else v.sort((a, b) => (BRK_ORD[a.sport] ?? 5) - (BRK_ORD[b.sport] ?? 5));
   return m;
 }
 function itemsHTML(its) {
@@ -187,7 +190,14 @@ function joinBrick(id, tgt) {
   const day = tgt.closest('.day[data-date]').dataset.date;
   const it = allItems().find(x => x.id === id); if (!it) return;
   let g = tgt.dataset.brick, pre = snap([id]);
-  if (!g) { const t = allItems().find(x => x.id === tgt.dataset.id); if (!t || t.id === id || isRest(t) || isRest(it)) return moveTo(id, day); g = bgOf(t) || ('g' + Date.now().toString(36)); pre = snap([t.id, id]); if (!bgOf(t)) change(t.id, { bg: g }); }
+  const t = g ? null : allItems().find(x => x.id === tgt.dataset.id);
+  if (!g && (!t || t.id === id || isRest(t) || isRest(it))) return moveTo(id, day);
+  const cur = g ? allItems().filter(x => bgOf(x) === g && eff(x) === day && x.id !== id) : [t];
+  if (!brickOK(cur.concat(it))) {
+    if (day !== eff(it)) { moveTo(id, day); toast(BRK_MSG + ' – csak áthelyeztem.'); } else toast(BRK_MSG + '.', true);
+    return;
+  }
+  if (!g) { g = 'g' + Date.now().toString(36); pre = snap([t.id, id]); change(t.id, { bg: g }); }
   rec('Brick lett belőle', [], pre);
   change(id, { bg: g, d: day !== it.datum ? day : null });
   openId = null; render();
