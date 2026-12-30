@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '73';
+const APP_VERSION = '74';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -420,6 +420,13 @@ function mbarUpdate() {
     bar = document.createElement('div'); bar.id = 'mbar'; document.body.appendChild(bar);
     bar.addEventListener('click', e => {
       if (mbarWk == null) return;
+      const mm = e.target.closest('[data-mbmode]');
+      if (mm) {
+        const wi = +mbarWk.slice(1);
+        if (mm.dataset.mbmode === 'het') { if (hetMode === 'het') return; hetMode = 'het'; weekIdx = wi; scrollToday = false; }
+        else { if (hetMode === 'honap') return; const d = weekRange(weeks()[wi].het)[0], t = todayStr(), [a, z] = weekRange(weeks()[wi].het); hetMode = 'honap'; mDay = t >= a && t <= z ? t : d; mSel = mDay.slice(0, 7); }
+        render(); window.scrollTo(0, 0); return;
+      }
       const nb = e.target.closest('[data-mbwk]');
       if (nb) { if (nb.disabled) return; weekIdx += +nb.dataset.mbwk; scrollToday = false; render(); requestAnimationFrame(() => { const a = $('.wkswipe'); if (a) window.scrollTo(0, Math.max(0, a.getBoundingClientRect().bottom + window.scrollY - top)); }); return; }
       if (hetMode === 'honap') { hetMode = 'het'; weekIdx = +mbarWk.slice(1); scrollToday = false; render(); }
@@ -432,7 +439,7 @@ function mbarUpdate() {
     mbarWk = key; const n = weeks().length, wk = weeks()[k], st = weekStats(wk.het), wh = weekHours(wk.het), cp = wk.cim.split(' · ');
     const sub = [`${hrs(wh.done)} / ${hrs(wh.plan)} óra`, ...cp.slice(1).filter(p => !/^kb\. [\d,–-]+ óra$/.test(p)), `${st.done} / ${st.total} kész`].join(' · ');
     const mid = `<div class="ttl">${esc(cp[0])}</div><small>${esc(sub)}</small>`;
-    bar.innerHTML = (mo ? mid : `<div class="mbrow"><button data-mbwk="-1" ${k === 0 ? 'disabled' : ''}>‹</button><div class="mbmid">${mid}</div><button data-mbwk="1" ${k === n - 1 ? 'disabled' : ''}>›</button></div>`) + `<div class="bar"><i style="width:${st.total ? 100 * st.done / st.total : 0}%"></i></div>`;
+    bar.innerHTML = `<div class="vmode"><button data-mbmode="het" class="${mo ? '' : 'on'}">Hét</button><span>·</span><button data-mbmode="honap" class="${mo ? 'on' : ''}">Hónap</button></div>` + (mo ? mid : `<div class="mbrow"><button data-mbwk="-1" ${k === 0 ? 'disabled' : ''}>‹</button><div class="mbmid">${mid}</div><button data-mbwk="1" ${k === n - 1 ? 'disabled' : ''}>›</button></div>`) + `<div class="bar"><i style="width:${st.total ? 100 * st.done / st.total : 0}%"></i></div>`;
   }
   bar.classList.add('on');
 }
@@ -468,7 +475,7 @@ document.addEventListener('touchstart', e => {
   if (view !== 'het' || e.touches.length > 1) return;
   const tg = e.target, mo = hetMode === 'honap';
   if (mo ? !tg.closest('header,.vmode,.wkhead,.mgrid') : !tg.closest('header,#main,#mbar')) return;
-  if (tg.closest('#synchd,#undo,.it,input,textarea,select,.swact,[data-mbwk]')) return;
+  if (tg.closest('#synchd,#undo,.it,input,textarea,select,.swact,[data-mbwk],[data-mbmode]')) return;
   const t = e.touches[0]; wsw = { x0: t.clientX, y0: t.clientY, dx: 0, on: false, mo };
 }, { passive: true });
 document.addEventListener('touchmove', e => {
@@ -520,7 +527,10 @@ document.addEventListener('touchcancel', wswEnd);
 function goToday() {
   const el = $(`.day[data-date="${todayStr()}"]`); if (!el) return;
   const h = $('header'), hh = h && getComputedStyle(h).position === 'sticky' ? h.offsetHeight : 0;
-  const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - hh - 4);
+  const mb = $('#mbar'), mbh = mb && mb.offsetHeight ? mb.offsetHeight : 92;
+  let top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - hh - 4);
+  const wb = $('.wkswipe .bar');
+  if (wb && top > wb.getBoundingClientRect().bottom + window.scrollY - hh) top = Math.max(0, top - mbh);
   const need = top + window.innerHeight - document.documentElement.scrollHeight;
   if (need > 0) { const s = document.createElement('div'); s.style.height = need + 'px'; $('#main').appendChild(s); }
   window.scrollTo(0, top);
@@ -837,7 +847,8 @@ function render() {
   plan.edzesek.forEach((x, k) => ORD[x.id] = k);
   const dl = Math.round((parseD(plan.verseny) - parseD(todayStr())) / 864e5);
   $('#sub').innerHTML = dl > 0 ? `Még <b>${dl}</b> nap a versenyig` : dl === 0 ? '<b>Ma van a verseny!</b>' : 'IRONMAN 70.3 St. Pölten';
-  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (view === 'sport' ? 'halad' : view)));
+  const navV = view === 'sport' ? 'halad' : view === 'het' ? (hetMode === 'honap' ? 'het' : 'ma') : view;
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === navV));
   const y = window.scrollY;
   ({ ma: renderMa, het: renderHet, halad: renderHalad, sport: renderSport, uszoda: renderUszoda, info: renderInfo })[view]();
   if (y) window.scrollTo(0, y);
@@ -847,7 +858,9 @@ function render() {
 /* ---------- events ---------- */
 $('#nav').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  view = b.dataset.v; if (view === 'het') { weekIdx = currentWeekIdx(); scrollToday = true; }
+  view = b.dataset.v;
+  if (view === 'ma') { view = 'het'; hetMode = 'het'; weekIdx = currentWeekIdx(); scrollToday = true; }
+  else if (view === 'het') { hetMode = 'honap'; mSel = todayStr().slice(0, 7); mDay = todayStr(); }
   openId = null; window.scrollTo(0, 0); render();
 });
 $('#main').addEventListener('click', e => {
