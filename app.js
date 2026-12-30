@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '71';
+const APP_VERSION = '72';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -398,9 +398,32 @@ function renderMonth() {
   const until = addDays(mDay, 42);
   [...g.entries()].filter(([d]) => d > mDay && d <= until).sort((x, y) => x[0] < y[0] ? -1 : 1).forEach(([d, its]) => html += dayHTML(d, its));
   $('#main').innerHTML = html;
+  mbarWk = null; mbarUpdate();
 }
+/* ---------- havi nézet: lent görgetve a hét adatai egy lécben ---------- */
+let mbarWk = null;
+function weekIdxOf(d) { return weeks().findIndex(x => { const [a, b] = weekRange(x.het); return d >= a && d <= b; }); }
+function mbarUpdate() {
+  let bar = $('#mbar');
+  const on = view === 'het' && hetMode === 'honap', grid = on && $('.mgrid'), hd = $('header');
+  const top = hd ? hd.getBoundingClientRect().bottom : 0;
+  if (!grid || grid.getBoundingClientRect().bottom > top + 4) { if (bar) bar.classList.remove('on'); return; }
+  const days = [...document.querySelectorAll('#main .day[data-date]')];
+  const cur = days.filter(d => d.getBoundingClientRect().top <= top + 70).pop() || days[0]; if (!cur) return;
+  const k = weekIdxOf(cur.dataset.date); if (k < 0) { if (bar) bar.classList.remove('on'); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'mbar'; document.body.appendChild(bar); bar.addEventListener('click', () => { if (mbarWk == null) return; hetMode = 'het'; weekIdx = mbarWk; scrollToday = false; render(); window.scrollTo(0, 0); }); }
+  bar.style.top = top + 'px';
+  if (k !== mbarWk) {
+    mbarWk = k; const wk = weeks()[k], st = weekStats(wk.het), wh = weekHours(wk.het), cp = wk.cim.split(' · ');
+    const sub = [`${hrs(wh.done)} / ${hrs(wh.plan)} óra`, ...cp.slice(1).filter(p => !/^kb\. [\d,–-]+ óra$/.test(p)), `${st.done} / ${st.total} edzés kész`].join(' · ');
+    bar.innerHTML = `<div class="ttl">${esc(cp[0])}</div><small>${esc(sub)}</small><div class="bar"><i style="width:${st.total ? 100 * st.done / st.total : 0}%"></i></div>`;
+  }
+  bar.classList.add('on');
+}
+window.addEventListener('scroll', () => requestAnimationFrame(mbarUpdate), { passive: true });
 function renderHet() {
   if (hetMode === 'honap') return renderMonth();
+  const mb = $('#mbar'); if (mb) mb.classList.remove('on');
   const w = weeks();
   if (weekIdx == null) weekIdx = currentWeekIdx();
   const wk = w[weekIdx];
@@ -792,6 +815,7 @@ function renderSetup(msg) {
 function showPoolTab() { const b = document.querySelector('nav button[data-v="uszoda"]'); if (b) b.style.display = uszi ? '' : 'none'; }
 function render() {
   applyRO();
+  { const mb = $('#mbar'); if (mb) mb.classList.remove('on'); }
   showPoolTab();
   if (!plan) return;
   plan.edzesek.forEach((x, k) => ORD[x.id] = k);
