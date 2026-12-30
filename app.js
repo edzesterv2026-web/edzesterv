@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '76';
+const APP_VERSION = '77';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -154,6 +154,9 @@ function extras() {
   keys.forEach(k => { const e = entry(k); if (!e.del && e.datum) { out.push({ id: k, datum: e.datum, sport: e.sport || 'Egyéb', edzes: e.edzes || 'Edzés', hogyan: e.hogyan || '', perc: e.perc, extra: true }); ORD[k] = 1e6 + Number(k.slice(2)) / 1e6; } });
   return out;
 }
+/* ---------- sportikonok (Tabler Icons, MIT; bicikli és súlyzó saját) ---------- */
+const SPORT_IC = {"Úszás": "<g stroke-width='1.5'><path d=\"M3 7c3 -2 6 -2 9 0s6 2 9 0\" />\n  <path d=\"M3 17c3 -2 6 -2 9 0s6 2 9 0\" />\n  <path d=\"M3 12c3 -2 6 -2 9 0s6 2 9 0\" /></g>", "Bringa": "<g transform='translate(1.1 1.2) scale(.0855)' stroke-width='17.5'><circle cx='48' cy='160' r='40'/><circle cx='208' cy='160' r='40'/><path d='M58 64h36M76 64l56 96H48l46.67-64h76l-38.67 64M152 64l56 96M152 64h40a16 16 0 0 1 16 16'/></g>", "Futás": "<g transform='translate(12 12) scale(.92) rotate(12) translate(-12 -12)' stroke-width='1.63'><path d=\"M11.007 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0\" />\n  <path d=\"M4 17l5 1l2 -4\" />\n  <path d=\"M15 21v-4l-4 -3l1 -6\" />\n  <path d=\"M7 12v-3l5 -1l3 3l3 1\" /></g>", "Kondi": "<g stroke-width='1.5'><path d='M6 8v8M18 8v8M3 10v4M21 10v4M6 12h12'/></g>", "Brick": "<g stroke-width='1.5'>\n  \n  <path d=\"M19 8.268a2 2 0 0 1 1 1.732v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2h3\" />\n  <path d=\"M5 15.734a2 2 0 0 1 -1 -1.734v-8a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-3\" />\n</g>"};
+function tagHTML(sp) { const v = SPORT_IC[sp]; return v ? `<div class="tag ica" style="--c:var(--${sp})" title="${esc(LABEL(sp))}" aria-label="${esc(LABEL(sp))}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${v}</svg></div>` : `<div class="tag" style="--c:var(--${sp})">${esc(LABEL(sp))}</div>`; }
 /* ---------- brick csoportok ---------- */
 function bgOf(i) { const e = entry(i.id); return e.bg != null ? e.bg : (i.bg || ''); }
 const BRK_ORD = { Úszás: 0, Bringa: 1, Futás: 2 };
@@ -175,7 +178,7 @@ function brickHTML(g, ms) {
   const gms = ms.map(m => gmOf(m.id)).filter(Boolean);
   return `<div class="it brickc ${all ? 'done' : ''} ${open ? 'open' : ''}" data-brick="${esc(g)}">
     <button class="chk" data-bchk="${esc(g)}" aria-label="kész">${all ? '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 7.4l2.9 2.9 6-6.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>
-    <div class="body"><div data-btog="${esc(g)}"><div class="tag" style="--c:var(--Brick)">${esc(LABEL('Brick'))}</div><div class="t">${ms.map((m, k) => { const n = dispName(m); if (entry(m.id).n || isRest(m) || !['Bringa', 'Futás', 'Úszás'].includes(m.sport) || /^(Bringa|Futás|Úszás|Első|Versenyszim)/i.test(n)) return esc(n); const sp = k ? m.sport.toLowerCase() : m.sport; return esc(sp + ' ' + n.charAt(0).toLowerCase() + n.slice(1)); }).join(' + ')}</div>
+    <div class="body"><div data-btog="${esc(g)}">${tagHTML('Brick')}<div class="t">${ms.map((m, k) => { const n = dispName(m); if (entry(m.id).n || isRest(m) || !['Bringa', 'Futás', 'Úszás'].includes(m.sport) || /^(Bringa|Bicikli|Futás|Úszás|Első|Versenyszim)/i.test(n)) return esc(n); const sp = k ? LABEL(m.sport).toLowerCase() : LABEL(m.sport); return esc(sp + ' ' + n.charAt(0).toLowerCase() + n.slice(1)); }).join(' + ')}</div>
       ${!open ? gms.map(x => `<div class="gm">⌚ ${esc(x.s)}</div>`).join('') : ''}</div>
       ${open ? `<div class="bmem">${ms.map(itemHTML).join('')}<button class="btn ghost bsplit" data-bsplit="${esc(g)}">Brick szétbontása</button></div>` : ''}
     </div></div>`;
@@ -287,7 +290,7 @@ const bike = t => t.replace(/Bringa/g, 'Bicikli').replace(/bringa/g, 'bicikli');
 function shortName(i) {
   if (i.extra) return bike(i.edzes);
   let t = i.edzes;
-  const pre = { Brick: /^Bringa:\s+/, Bringa: /^Bringa:?\s+/, Futás: /^Futás:?\s+/, Úszás: /^Úszás:?\s+/ }[i.sport];
+  const pre = { Brick: /^(Bringa|Bicikli):\s+/, Bringa: /^(Bringa|Bicikli):?\s+/, Futás: /^Futás:?\s+/, Úszás: /^Úszás:?\s+/ }[i.sport];
   if (pre && pre.test(t)) t = t.replace(pre, '');
   if (i.sport === 'Kondi') { const m = t.match(/^Kondi\s*\((.*)\)$/); if (m) t = m[1]; }
   return bike(t.charAt(0).toUpperCase() + t.slice(1));
@@ -319,7 +322,7 @@ function itemHTML(i) {
   return `<div class="${cls}" data-id="${i.id}">
     <button class="chk" data-chk="${i.id}" aria-label="kész">${e.k ? '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 7.4l2.9 2.9 6-6.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>
     <div class="body" data-tog="${i.id}">
-      ${rest ? '' : `<div class="tag" style="--c:var(--${i.sport})">${esc(LABEL(i.sport))}</div>`}<div class="t">${esc(dispName(i))}</div>
+      ${rest ? '' : tagHTML(i.sport)}<div class="t">${esc(dispName(i))}</div>
       ${moved && openId !== i.id ? `<div class="note">áthelyezve (eredetileg ${fmtD(i.datum)})</div>` : ''}
       ${e.m && (openId !== i.id || RO()) ? `<div class="note">„${esc(e.m)}”</div>` : ''}
       ${g ? `<div class="gm">⌚ ${esc(g.s)}</div>` : ''}
