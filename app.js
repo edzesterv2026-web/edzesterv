@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '75';
+const APP_VERSION = '74';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -154,9 +154,6 @@ function extras() {
   keys.forEach(k => { const e = entry(k); if (!e.del && e.datum) { out.push({ id: k, datum: e.datum, sport: e.sport || 'Egyéb', edzes: e.edzes || 'Edzés', hogyan: e.hogyan || '', perc: e.perc, extra: true }); ORD[k] = 1e6 + Number(k.slice(2)) / 1e6; } });
   return out;
 }
-/* ---------- sportikonok (Tabler Icons, MIT; bicikli és súlyzó saját) ---------- */
-const SPORT_IC = {"Úszás": "<path d='M3 7c3 -2 6 -2 9 0s6 2 9 0' />\n  <path d='M3 17c3 -2 6 -2 9 0s6 2 9 0' />\n  <path d='M3 12c3 -2 6 -2 9 0s6 2 9 0' />", "Futás": "<path d='M11.007 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0' />\n  <path d='M4 17l5 1l.75 -1.5' />\n  <path d='M15 21v-4l-4 -3l1 -6' />\n  <path d='M7 12v-3l5 -1l3 3l3 1' />", "Bringa": "<circle cx='5' cy='17' r='3'/><circle cx='19' cy='17' r='3'/><path d='M5 17l4-8h6l4 8'/><path d='M9 9l3 8l3-8'/><path d='M7.5 7h3'/><path d='M15 9l-1-3h2'/>", "Kondi": "<path d='M6 8v8M18 8v8M3 10v4M21 10v4M6 12h12'/>", "Brick": "<g transform='translate(-1 1) scale(.92)'><circle cx='5' cy='17' r='3'/><circle cx='19' cy='17' r='3'/><path d='M5 17l4-8h6l4 8'/><path d='M9 9l3 8l3-8'/><path d='M7.5 7h3'/><path d='M15 9l-1-3h2'/></g><g transform='translate(23 0)'><path d='M11.007 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0' />\n  <path d='M4 17l5 1l.75 -1.5' />\n  <path d='M15 21v-4l-4 -3l1 -6' />\n  <path d='M7 12v-3l5 -1l3 3l3 1' /></g>"};
-function tagHTML(sp) { const v = SPORT_IC[sp]; return v ? `<div class="tag ica" style="--c:var(--${sp})" title="${esc(LABEL(sp))}" aria-label="${esc(LABEL(sp))}"><svg width="${sp === 'Brick' ? 42 : 22}" height="22" viewBox="0 0 ${sp === 'Brick' ? 46 : 24} 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${v}</svg></div>` : `<div class="tag" style="--c:var(--${sp})">${esc(LABEL(sp))}</div>`; }
 /* ---------- brick csoportok ---------- */
 function bgOf(i) { const e = entry(i.id); return e.bg != null ? e.bg : (i.bg || ''); }
 const BRK_ORD = { Úszás: 0, Bringa: 1, Futás: 2 };
@@ -178,7 +175,7 @@ function brickHTML(g, ms) {
   const gms = ms.map(m => gmOf(m.id)).filter(Boolean);
   return `<div class="it brickc ${all ? 'done' : ''} ${open ? 'open' : ''}" data-brick="${esc(g)}">
     <button class="chk" data-bchk="${esc(g)}" aria-label="kész">${all ? '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 7.4l2.9 2.9 6-6.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>
-    <div class="body"><div data-btog="${esc(g)}">${tagHTML('Brick')}<div class="t">${ms.map((m, k) => { const n = dispName(m); if (entry(m.id).n || isRest(m) || !['Bringa', 'Futás', 'Úszás'].includes(m.sport) || /^(Bringa|Futás|Úszás|Első|Versenyszim)/i.test(n)) return esc(n); const sp = k ? m.sport.toLowerCase() : m.sport; return esc(sp + ' ' + n.charAt(0).toLowerCase() + n.slice(1)); }).join(' + ')}</div>
+    <div class="body"><div data-btog="${esc(g)}"><div class="tag" style="--c:var(--Brick)">${esc(LABEL('Brick'))}</div><div class="t">${ms.map((m, k) => { const n = dispName(m); if (entry(m.id).n || isRest(m) || !['Bringa', 'Futás', 'Úszás'].includes(m.sport) || /^(Bringa|Futás|Úszás|Első|Versenyszim)/i.test(n)) return esc(n); const sp = k ? m.sport.toLowerCase() : m.sport; return esc(sp + ' ' + n.charAt(0).toLowerCase() + n.slice(1)); }).join(' + ')}</div>
       ${!open ? gms.map(x => `<div class="gm">⌚ ${esc(x.s)}</div>`).join('') : ''}</div>
       ${open ? `<div class="bmem">${ms.map(itemHTML).join('')}<button class="btn ghost bsplit" data-bsplit="${esc(g)}">Brick szétbontása</button></div>` : ''}
     </div></div>`;
@@ -322,7 +319,7 @@ function itemHTML(i) {
   return `<div class="${cls}" data-id="${i.id}">
     <button class="chk" data-chk="${i.id}" aria-label="kész">${e.k ? '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 7.4l2.9 2.9 6-6.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>
     <div class="body" data-tog="${i.id}">
-      ${rest ? '' : tagHTML(i.sport)}<div class="t">${esc(dispName(i))}</div>
+      ${rest ? '' : `<div class="tag" style="--c:var(--${i.sport})">${esc(LABEL(i.sport))}</div>`}<div class="t">${esc(dispName(i))}</div>
       ${moved && openId !== i.id ? `<div class="note">áthelyezve (eredetileg ${fmtD(i.datum)})</div>` : ''}
       ${e.m && (openId !== i.id || RO()) ? `<div class="note">„${esc(e.m)}”</div>` : ''}
       ${g ? `<div class="gm">⌚ ${esc(g.s)}</div>` : ''}
