@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '72';
+const APP_VERSION = '73';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -405,25 +405,40 @@ let mbarWk = null;
 function weekIdxOf(d) { return weeks().findIndex(x => { const [a, b] = weekRange(x.het); return d >= a && d <= b; }); }
 function mbarUpdate() {
   let bar = $('#mbar');
-  const on = view === 'het' && hetMode === 'honap', grid = on && $('.mgrid'), hd = $('header');
+  const mo = hetMode === 'honap', hd = $('header');
+  const anchor = view === 'het' && (mo ? $('.mgrid') : $('.wkswipe .bar'));
   const top = hd ? hd.getBoundingClientRect().bottom : 0;
-  if (!grid || grid.getBoundingClientRect().bottom > top + 4) { if (bar) bar.classList.remove('on'); return; }
-  const days = [...document.querySelectorAll('#main .day[data-date]')];
-  const cur = days.filter(d => d.getBoundingClientRect().top <= top + 70).pop() || days[0]; if (!cur) return;
-  const k = weekIdxOf(cur.dataset.date); if (k < 0) { if (bar) bar.classList.remove('on'); return; }
-  if (!bar) { bar = document.createElement('div'); bar.id = 'mbar'; document.body.appendChild(bar); bar.addEventListener('click', () => { if (mbarWk == null) return; hetMode = 'het'; weekIdx = mbarWk; scrollToday = false; render(); window.scrollTo(0, 0); }); }
+  if (!anchor || anchor.getBoundingClientRect().bottom > top + 4) { if (bar) bar.classList.remove('on'); return; }
+  let k = weekIdx;
+  if (mo) {
+    const days = [...document.querySelectorAll('#main .day[data-date]')];
+    const cur = days.filter(d => d.getBoundingClientRect().top <= top + 70).pop() || days[0]; if (!cur) return;
+    k = weekIdxOf(cur.dataset.date);
+  }
+  if (k == null || k < 0) { if (bar) bar.classList.remove('on'); return; }
+  if (!bar) {
+    bar = document.createElement('div'); bar.id = 'mbar'; document.body.appendChild(bar);
+    bar.addEventListener('click', e => {
+      if (mbarWk == null) return;
+      const nb = e.target.closest('[data-mbwk]');
+      if (nb) { if (nb.disabled) return; weekIdx += +nb.dataset.mbwk; scrollToday = false; render(); requestAnimationFrame(() => { const a = $('.wkswipe'); if (a) window.scrollTo(0, Math.max(0, a.getBoundingClientRect().bottom + window.scrollY - top)); }); return; }
+      if (hetMode === 'honap') { hetMode = 'het'; weekIdx = +mbarWk.slice(1); scrollToday = false; render(); }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
   bar.style.top = top + 'px';
-  if (k !== mbarWk) {
-    mbarWk = k; const wk = weeks()[k], st = weekStats(wk.het), wh = weekHours(wk.het), cp = wk.cim.split(' · ');
-    const sub = [`${hrs(wh.done)} / ${hrs(wh.plan)} óra`, ...cp.slice(1).filter(p => !/^kb\. [\d,–-]+ óra$/.test(p)), `${st.done} / ${st.total} edzés kész`].join(' · ');
-    bar.innerHTML = `<div class="ttl">${esc(cp[0])}</div><small>${esc(sub)}</small><div class="bar"><i style="width:${st.total ? 100 * st.done / st.total : 0}%"></i></div>`;
+  const key = (mo ? 'm' : 'w') + k;
+  if (key !== mbarWk) {
+    mbarWk = key; const n = weeks().length, wk = weeks()[k], st = weekStats(wk.het), wh = weekHours(wk.het), cp = wk.cim.split(' · ');
+    const sub = [`${hrs(wh.done)} / ${hrs(wh.plan)} óra`, ...cp.slice(1).filter(p => !/^kb\. [\d,–-]+ óra$/.test(p)), `${st.done} / ${st.total} kész`].join(' · ');
+    const mid = `<div class="ttl">${esc(cp[0])}</div><small>${esc(sub)}</small>`;
+    bar.innerHTML = (mo ? mid : `<div class="mbrow"><button data-mbwk="-1" ${k === 0 ? 'disabled' : ''}>‹</button><div class="mbmid">${mid}</div><button data-mbwk="1" ${k === n - 1 ? 'disabled' : ''}>›</button></div>`) + `<div class="bar"><i style="width:${st.total ? 100 * st.done / st.total : 0}%"></i></div>`;
   }
   bar.classList.add('on');
 }
 window.addEventListener('scroll', () => requestAnimationFrame(mbarUpdate), { passive: true });
 function renderHet() {
   if (hetMode === 'honap') return renderMonth();
-  const mb = $('#mbar'); if (mb) mb.classList.remove('on');
   const w = weeks();
   if (weekIdx == null) weekIdx = currentWeekIdx();
   const wk = w[weekIdx];
@@ -443,6 +458,7 @@ function renderHet() {
   else { const g = groupByDay(its), mon = weekRange(wk.het)[0]; for (let k = 0; k < 7; k++) { const d = addDays(mon, k); html += dayHTML(d, g.get(d) || []); } }
   html += addHTML(weekRange(wk.het)[0] <= todayStr() && todayStr() <= weekRange(wk.het)[1] ? todayStr() : weekRange(wk.het)[0]);
   $('#main').innerHTML = html;
+  mbarWk = null; requestAnimationFrame(mbarUpdate);
   if (scrollToday) { scrollToday = false; requestAnimationFrame(goToday); }
 }
 let scrollToday = true;
@@ -451,8 +467,8 @@ let wsw = null;
 document.addEventListener('touchstart', e => {
   if (view !== 'het' || e.touches.length > 1) return;
   const tg = e.target, mo = hetMode === 'honap';
-  if (mo ? !tg.closest('header,.vmode,.wkhead,.mgrid') : !tg.closest('header,#main')) return;
-  if (tg.closest('#synchd,#undo,.it,input,textarea,select,.swact')) return;
+  if (mo ? !tg.closest('header,.vmode,.wkhead,.mgrid') : !tg.closest('header,#main,#mbar')) return;
+  if (tg.closest('#synchd,#undo,.it,input,textarea,select,.swact,[data-mbwk]')) return;
   const t = e.touches[0]; wsw = { x0: t.clientX, y0: t.clientY, dx: 0, on: false, mo };
 }, { passive: true });
 document.addEventListener('touchmove', e => {
