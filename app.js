@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '80';
+const APP_VERSION = '81';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -251,6 +251,16 @@ function planMins(i) {
   if (/Versenyszimul/.test(i.edzes)) v = i.sport === 'Brick' ? 225 : 180;
   return v == null ? (FALLBACK[i.sport] || 30) : v;
 }
+function upOf(i) { // feltöltés az órára / Zwiftbe: 'ok' | 'nem' | null
+  const f = garmin.feltoltes; if (!f || !f.edzesek || entry(i.id).k) return null;
+  const d = eff(i); if (d < f.napok[0] || d > f.napok[1]) return null;
+  return f.edzesek[i.id] || null;
+}
+function upHTML(i) {
+  const u = upOf(i); if (!u) return '';
+  if (u === 'nem') return `<div class="up nem">⚠︎ Nem került fel ${i.sport === 'Bringa' ? 'a Zwiftbe' : 'az órára'}: a leírást nem értem</div>`;
+  return `<div class="up">${i.sport === 'Bringa' ? '↗ A Zwiftben' : '↗ Az órán'}</div>`;
+}
 function gmOf(id) { const g = garmin.edzesek && garmin.edzesek[id]; if (!g) return null; return typeof g === 'string' ? { s: g } : g; }
 function doneMins(i) { if (!entry(i.id).k) return 0; const g = gmOf(i.id); return g && g.perc ? +g.perc : planMins(i); }
 function gmExtras(d) { return (garmin.extra || []).filter(x => x.datum === d); }
@@ -325,7 +335,7 @@ function itemHTML(i) {
       ${rest ? '' : tagHTML(i.sport)}<div class="t">${esc(dispName(i))}</div>
       ${moved && openId !== i.id ? `<div class="note">áthelyezve (eredetileg ${fmtD(i.datum)})</div>` : ''}
       ${e.m && (openId !== i.id || RO()) ? `<div class="note">„${esc(e.m)}”</div>` : ''}
-      ${g ? `<div class="gm">⌚ ${esc(g.s)}</div>` : ''}
+      ${g ? `<div class="gm">⌚ ${esc(g.s)}</div>` : upHTML(i)}
       ${editId === i.id ? `<div class="hedit"><textarea data-hedit="${i.id}" rows="4">${esc(howOf(i))}</textarea><div class="hbtns"><button class="btn" data-hsave="${i.id}">Mentés</button><button class="btn ghost" data-hcancel="1">Mégse</button>${e.h != null && !i.extra ? `<button class="btn ghost" data-hreset="${i.id}">Eredeti</button>` : ''}</div></div>` : `<div class="how">${esc(augFTP(howOf(i)))}</div>`}
       ${rest ? `<div class="extra">${renHTML(i)}${moveHTML(i)}</div>` : `<div class="extra">
         ${renHTML(i)}
