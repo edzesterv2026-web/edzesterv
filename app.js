@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '79';
+const APP_VERSION = '80';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -178,7 +178,7 @@ function brickHTML(g, ms) {
   const gms = ms.map(m => gmOf(m.id)).filter(Boolean);
   return `<div class="it brickc ${all ? 'done' : ''} ${open ? 'open' : ''}" data-brick="${esc(g)}">
     <button class="chk" data-bchk="${esc(g)}" aria-label="kész">${all ? '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 7.4l2.9 2.9 6-6.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>
-    <div class="body"><div data-btog="${esc(g)}">${tagHTML('Brick')}<div class="t">${ms.map((m, k) => { const n = dispName(m); if (entry(m.id).n || isRest(m) || !['Bringa', 'Futás', 'Úszás'].includes(m.sport) || /^(Bringa|Bicikli|Futás|Úszás|Első|Versenyszim)/i.test(n)) return esc(n); const sp = k ? LABEL(m.sport).toLowerCase() : LABEL(m.sport); return esc(sp + ' ' + n.charAt(0).toLowerCase() + n.slice(1)); }).join(' + ')}</div>
+    <div class="body"><div data-btog="${esc(g)}">${tagHTML('Brick')}<div class="t">${ms.map((m, k) => { const n = dispName(m); if (entry(m.id).n || isRest(m) || !['Bringa', 'Futás', 'Úszás'].includes(m.sport) || /^(Bringa|Bicikli|Futás|Úszás|Első|Versenyszim)/i.test(n)) return esc(n); const sp = k ? LABEL(m.sport).toLowerCase() : LABEL(m.sport); return esc(sp + ' ' + (/^[A-ZÁÉÍÓÖŐÚÜŰ]{2}/.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1))); }).join(' + ')}</div>
       ${!open ? gms.map(x => `<div class="gm">⌚ ${esc(x.s)}</div>`).join('') : ''}</div>
       ${open ? `<div class="bmem">${ms.map(itemHTML).join('')}<button class="btn ghost bsplit" data-bsplit="${esc(g)}">Brick szétbontása</button></div>` : ''}
     </div></div>`;
