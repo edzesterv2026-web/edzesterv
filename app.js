@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '81';
+const APP_VERSION = '82';
 async function checkUpdate() {
   try { const v = (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).trim(); if (v && v !== APP_VERSION && sessionStorage.getItem('reloadedFor') !== v) { sessionStorage.setItem('reloadedFor', v); location.reload(); } } catch (e) {}
 }
@@ -269,7 +269,7 @@ function weekHours(h) {
   const its = itemsOfWeek(h); const [s, e] = weekRange(h);
   let plan_ = 0, done = 0;
   its.forEach(i => { plan_ += planMins(i); done += doneMins(i); });
-  (garmin.extra || []).forEach(x => { if (x.datum >= s && x.datum <= e && x.perc) done += +x.perc; });
+  // a terven kívüli tevékenységek (pl. túra) nem számítanak bele a heti edzésidőbe
   return { plan: plan_, done };
 }
 function weekStats(h) {
